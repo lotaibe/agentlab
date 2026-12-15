@@ -8,6 +8,7 @@ dependencies = []
 [dependency-groups]
 dev = [
     "pytest>=8",
+    "pytest-asyncio>=1.5.0",
     "ruff>=0.5",
 ]
 
@@ -23,6 +24,8 @@ packages = ["agentlab"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 
 [tool.ruff]
 line-length = 110
