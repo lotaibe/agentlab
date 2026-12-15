@@ -1,6 +1,7 @@
 from typing import Protocol
 
 from agentlab.domain.incident import Change, Level, LogLine, Metric, MetricPoint, Scenario
+from agentlab.domain.runbooks import Runbook
 
 
 class ScenarioRepository(Protocol):
@@ -34,3 +35,7 @@ class IncidentSignals(Protocol):
     def changes(self, scenario_id: str, start: int, end: int) -> list[Change]: ...
 
     def change(self, scenario_id: str, change_id: str) -> Change | None: ...
+
+
+class RunbookSearch(Protocol):
+    def search(self, query: str, limit: int = 3) -> list[Runbook]: ...
