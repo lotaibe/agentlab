@@ -24,7 +24,7 @@ class SearchLogs(BaseModel):
     end: str | None = Field(None, description="ISO 8601 UTC end time")
     pattern: str | None = Field(None, description="Case-insensitive text the message must contain")
     level: str | None = Field(None, description=f"One of {', '.join(Level)}")
-    limit: int = Field(50, description="Most lines to return, up to 200")
+    limit: int = Field(20, description="Most lines to return, up to 100")
 
 
 class QueryMetrics(BaseModel):

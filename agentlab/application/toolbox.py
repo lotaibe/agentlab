@@ -7,7 +7,7 @@ from typing import Any, Protocol
 from agentlab.application.ports import IncidentSignals, RunbookSearch
 from agentlab.domain.incident import Level, Metric, series_id
 
-MAX_LOG_LINES = 200
+MAX_LOG_LINES = 100
 
 
 class ToolLatency(Protocol):
@@ -70,7 +70,7 @@ class Toolbox:
         end: str | None = None,
         pattern: str | None = None,
         level: str | None = None,
-        limit: int = 50,
+        limit: int = 20,
     ) -> dict[str, Any]:
         def run() -> dict[str, Any]:
             lo, hi = self.clock.window(start, end)
