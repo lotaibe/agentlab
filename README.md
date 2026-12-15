@@ -48,8 +48,17 @@ make test
 make scenarios
 ```
 
-`make scenarios` writes 50 seeded scenarios, ten per fault kind, to `data/scenarios.db`.
+`make scenarios` writes 50 seeded scenarios, ten per fault kind, to `data/scenarios.db`. To run the
+agent over the first ten against any OpenAI-compatible server:
+
+```bash
+uv run agentlab check --base-url http://localhost:8000/v1 --model <model> --count 10
+```
+
+It writes one JSON line per task to `runs/check.jsonl` and prints the success rate, evidence
+support, failed tool calls and tokens per task.
 
 ## Status
 
-Week 1: building the incident environment.
+Week 1: environment, tools and agent are built and tested against a scripted model and a fake
+OpenAI endpoint. Next is the tool-calling check on a real model.
