@@ -40,6 +40,16 @@ docs/                   decisions
 experiments/            one directory per experiment, and the GPU budget
 ```
 
+## Running
+
+```bash
+make setup
+make test
+make scenarios
+```
+
+`make scenarios` writes 50 seeded scenarios, ten per fault kind, to `data/scenarios.db`.
+
 ## Status
 
 Week 1: building the incident environment.
