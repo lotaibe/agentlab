@@ -9,6 +9,7 @@ dependencies = [
 ]
 
 [dependency-groups]
+jobs = ["huggingface-hub>=1.0"]
 dev = [
     "pytest>=8",
     "pytest-asyncio>=1.5.0",
