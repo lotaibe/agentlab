@@ -38,6 +38,7 @@ def main(argv: list[str] | None = None) -> None:
     check.add_argument("--tool-latency", type=float, default=0.0, help="mean seconds per tool call")
     check.add_argument("--tool-sigma", type=float, default=0.0, help="lognormal sigma, 0 for fixed")
     check.add_argument("--max-llm-calls", type=int, default=20)
+    check.add_argument("--tool-choice", choices=["required", "auto"], default="required")
     check.add_argument("--seed", type=int, default=1)
     check.add_argument("--out", type=Path, default=Path("runs/check.jsonl"))
 
@@ -68,7 +69,9 @@ async def _check(args: argparse.Namespace) -> None:
         if args.tool_sigma > 0
         else FixedLatency(args.tool_latency)
     )
-    investigator = LangGraphInvestigator(openai_compatible(args.base_url, args.model), args.max_llm_calls)
+    investigator = LangGraphInvestigator(
+        openai_compatible(args.base_url, args.model), args.max_llm_calls, tool_choice=args.tool_choice
+    )
     service = InvestigationService(repository, signals, SqliteRunbookIndex(RUNBOOKS), latency, investigator)
     try:
         ids = repository.ids()[: args.count]

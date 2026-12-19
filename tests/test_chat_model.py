@@ -76,6 +76,7 @@ async def test_agent_speaks_the_openai_tool_protocol(tmp_path):
     assert result.investigation.prompt_tokens == 2400
     first, second = requests
     assert first["temperature"] == 0
+    assert first["tool_choice"] == "required"
     assert {t["function"]["name"] for t in first["tools"]} == {
         "search_logs",
         "query_metrics",
