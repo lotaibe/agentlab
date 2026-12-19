@@ -1,0 +1,13 @@
+flavor = "l4x1"
+timeout = "75m"
+scenarios = 10
+max_llm_calls = 20
+vllm_args = "--max-model-len 32768 --gpu-memory-utilization 0.90 --enable-auto-tool-choice --tool-call-parser mistral"
+
+[[variants]]
+name = "hf-template"
+vllm_args = ""
+
+[[variants]]
+name = "mistral-tokenizer"
+vllm_args = "--tokenizer-mode mistral"
