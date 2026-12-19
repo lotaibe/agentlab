@@ -9,6 +9,6 @@ seeds run only on the cells behind a headline number. The rest run one seed.
 
 | Job | Timeout | Max cost | Estimate | Billed | Cost |
 |---|---|---|---|---|---|
-| 000_tool_check | 75m | $1.00 | $0.30 | | |
+| 000_tool_check run 1 | 75m | $1.00 | $0.30 | 1,074 s | $0.24 |
 
-Planned worst case: $1.00. Spent: $0.00.
+Planned worst case: $1.00. Spent: $0.24.
