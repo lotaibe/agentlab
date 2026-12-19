@@ -33,7 +33,8 @@ class ScriptedModel:
         self.replies = list(replies)
         self.seen = []
 
-    def bind_tools(self, tools, tool_choice=None):
+    def bind_tools(self, tools, tool_choice=None, parallel_tool_calls=None):
+        self.parallel_tool_calls = parallel_tool_calls
         self.tools = tools
         self.tool_choice = tool_choice
         return self
@@ -130,3 +131,21 @@ async def test_a_prose_reply_ends_the_task_and_is_kept(service):
     assert model.tool_choice == "required"
     assert result.investigation.failure == "no_verdict"
     assert result.investigation.last_reply == "I give up."
+
+
+async def test_runs_only_the_first_of_several_calls_in_one_reply(service):
+    scenario, build = service
+    both = AIMessage(
+        "",
+        tool_calls=[
+            {"name": "list_deploys", "args": {}, "id": "p1"},
+            {"name": "get_diff", "args": {"deploy_id": "<from list_deploys>"}, "id": "p2"},
+        ],
+    )
+    model = ScriptedModel([both])
+    result = await build(model).run("t1", scenario.id)
+    assert model.parallel_tool_calls is False
+    assert [c.name for c in result.tool_calls] == ["list_deploys"]
+    deploys, skipped = model.seen[1][-2:]
+    assert json.loads(deploys.content)["deploys"]
+    assert json.loads(skipped.content)["error"].startswith("Not run")

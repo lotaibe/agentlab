@@ -85,6 +85,7 @@ _TOOL_SPECS = [_spec(name, schema) for name, (schema, _) in _TOOLS.items()]
 
 
 MAX_REPLY_CHARS = 2000
+ONE_CALL_PER_TURN = "Not run: one tool call per turn. Call it again after reading the first result."
 
 
 def system_prompt(topology: Topology) -> str:
@@ -109,6 +110,10 @@ class _State(TypedDict):
     llm_calls: int
     prompt_tokens: int
     completion_tokens: int
+
+
+def _reply(call: dict[str, Any], content: Any) -> ToolMessage:
+    return ToolMessage(json.dumps(content, default=str), tool_call_id=call["id"], name=call["name"])
 
 
 class LangGraphInvestigator:
@@ -150,7 +155,7 @@ class LangGraphInvestigator:
         )
 
     def _graph(self, toolbox: Toolbox):
-        model = self._model.bind_tools(_TOOL_SPECS, tool_choice=self._tool_choice)
+        model = self._model.bind_tools(_TOOL_SPECS, tool_choice=self._tool_choice, parallel_tool_calls=False)
 
         async def think(state: _State) -> dict[str, Any]:
             reply: AIMessage = await model.ainvoke(state["messages"])
@@ -163,13 +168,10 @@ class LangGraphInvestigator:
             }
 
         async def act(state: _State) -> dict[str, Any]:
-            replies, verdict = [], None
-            for call in state["messages"][-1].tool_calls:
-                content, submitted = await self._run_tool(toolbox, call["name"], call["args"])
-                replies.append(
-                    ToolMessage(json.dumps(content, default=str), tool_call_id=call["id"], name=call["name"])
-                )
-                verdict = verdict or submitted
+            first, *rest = state["messages"][-1].tool_calls
+            content, verdict = await self._run_tool(toolbox, first["name"], first["args"])
+            replies = [_reply(first, content)]
+            replies += [_reply(call, {"error": ONE_CALL_PER_TURN}) for call in rest]
             return {"messages": replies, "verdict": verdict}
 
         def after_think(state: _State) -> str:
