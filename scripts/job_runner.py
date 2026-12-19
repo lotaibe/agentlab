@@ -73,6 +73,7 @@ def run_variant(spec: dict, variant: dict, model_path: str, db: Path, out: Path)
                     str(spec["max_llm_calls"]),
                     "--out",
                     str(out / "check.jsonl"),
+                    *shlex.split(variant.get("check_args", "")),
                 ],
                 capture_output=True,
                 text=True,
