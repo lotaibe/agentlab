@@ -17,6 +17,7 @@ class Investigation:
     prompt_tokens: int
     completion_tokens: int
     failure: str | None = None
+    last_reply: str | None = None
 
 
 class Investigator(Protocol):

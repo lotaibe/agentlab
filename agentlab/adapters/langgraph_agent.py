@@ -84,6 +84,9 @@ def _spec(name: str, schema: type[BaseModel]) -> dict[str, Any]:
 _TOOL_SPECS = [_spec(name, schema) for name, (schema, _) in _TOOLS.items()]
 
 
+MAX_REPLY_CHARS = 2000
+
+
 def system_prompt(topology: Topology) -> str:
     services = "\n".join(
         f"- {s.name}{' (external provider)' if s.external else ''}"
@@ -109,8 +112,15 @@ class _State(TypedDict):
 
 
 class LangGraphInvestigator:
-    def __init__(self, model: BaseChatModel, max_llm_calls: int = 20, topology: Topology = SHOP):
+    def __init__(
+        self,
+        model: BaseChatModel,
+        max_llm_calls: int = 20,
+        topology: Topology = SHOP,
+        tool_choice: str = "required",
+    ):
         self._model = model
+        self._tool_choice = tool_choice
         self._max_llm_calls = max_llm_calls
         self._system = system_prompt(topology)
 
@@ -126,15 +136,21 @@ class LangGraphInvestigator:
             },
             {"configurable": {"thread_id": task_id}, "recursion_limit": 4 * self._max_llm_calls + 4},
         )
-        failure = None
+        failure, last_reply = None, None
         if state["verdict"] is None:
             failure = "call_limit" if state["llm_calls"] >= self._max_llm_calls else "no_verdict"
+            last_reply = str(state["messages"][-1].content)[:MAX_REPLY_CHARS]
         return Investigation(
-            state["verdict"], state["llm_calls"], state["prompt_tokens"], state["completion_tokens"], failure
+            state["verdict"],
+            state["llm_calls"],
+            state["prompt_tokens"],
+            state["completion_tokens"],
+            failure,
+            last_reply,
         )
 
     def _graph(self, toolbox: Toolbox):
-        model = self._model.bind_tools(_TOOL_SPECS)
+        model = self._model.bind_tools(_TOOL_SPECS, tool_choice=self._tool_choice)
 
         async def think(state: _State) -> dict[str, Any]:
             reply: AIMessage = await model.ainvoke(state["messages"])

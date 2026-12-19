@@ -33,8 +33,9 @@ class ScriptedModel:
         self.replies = list(replies)
         self.seen = []
 
-    def bind_tools(self, tools):
+    def bind_tools(self, tools, tool_choice=None):
         self.tools = tools
+        self.tool_choice = tool_choice
         return self
 
     async def ainvoke(self, messages):
@@ -120,3 +121,12 @@ async def test_stops_at_the_call_limit(service):
     result = await build(model, max_llm_calls=4).run("t1", scenario.id)
     assert result.investigation.llm_calls == 4
     assert result.investigation.failure == "call_limit"
+
+
+async def test_a_prose_reply_ends_the_task_and_is_kept(service):
+    scenario, build = service
+    model = ScriptedModel([])
+    result = await build(model).run("t1", scenario.id)
+    assert model.tool_choice == "required"
+    assert result.investigation.failure == "no_verdict"
+    assert result.investigation.last_reply == "I give up."
