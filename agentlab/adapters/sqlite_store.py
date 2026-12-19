@@ -101,7 +101,7 @@ class SqliteScenarioRepository:
         return Scenario(scenario_id, seed, duration, fault, logs, metrics, changes, evidence)
 
     def ids(self) -> list[str]:
-        return [r for (r,) in self._db.execute("SELECT id FROM scenarios ORDER BY id")]
+        return [r for (r,) in self._db.execute("SELECT id FROM scenarios ORDER BY rowid")]
 
     def _rows(self, select: str, scenario_id: str, order: str) -> list[tuple]:
         return self._db.execute(f"{select} WHERE scenario_id = ? ORDER BY {order}", (scenario_id,)).fetchall()

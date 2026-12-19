@@ -27,6 +27,13 @@ def test_saving_again_replaces(repository):
     assert repository.get(scenario.id) == scenario
 
 
+def test_ids_come_back_in_the_order_saved(repository):
+    kinds = [FaultKind.SLOW_DEPENDENCY, FaultKind.BAD_DEPLOY, FaultKind.POOL_LEAK]
+    for seed, kind in enumerate(kinds):
+        repository.save(generate(seed, kind))
+    assert [i.split("-")[0] for i in repository.ids()] == [k.value for k in kinds]
+
+
 def test_unknown_scenario(repository):
     with pytest.raises(KeyError):
         repository.get("nope")
