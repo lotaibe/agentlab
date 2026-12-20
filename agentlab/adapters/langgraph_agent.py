@@ -17,11 +17,14 @@ from agentlab.domain.topology import SHOP, Topology
 
 
 class SearchLogs(BaseModel):
-    """Search log lines. Returns the total match count and the latest `limit` matches, oldest first."""
+    """Search application logs from every service in the shop, like a log search console. Each line
+    carries its id, time, service, level, message, pod, host and trace id. Returns the total number of
+    matching lines and the latest `limit` of them, oldest first. Narrow by service, level or a pattern
+    when a search returns too much."""
 
     service: str | None = Field(None, description="Only this service's logs")
-    start: str | None = Field(None, description="ISO 8601 UTC start time")
-    end: str | None = Field(None, description="ISO 8601 UTC end time")
+    start: str | None = Field(None, description="ISO 8601 UTC start time, inclusive")
+    end: str | None = Field(None, description="ISO 8601 UTC end time, exclusive")
     pattern: str | None = Field(
         None,
         description="Case-insensitive text the line must contain, matched against level, service and message",
@@ -31,31 +34,79 @@ class SearchLogs(BaseModel):
 
 
 class QueryMetrics(BaseModel):
-    """One metric of one service, one point per minute."""
+    """Query one time series from the metrics platform: one metric of one service, one point per minute.
+    Error rate is a fraction of requests, latency is the 95th percentile in milliseconds, requests_per_s
+    is throughput, and pool_in_use is database connections checked out of the service's pool."""
 
-    service: str
+    service: str = Field(description="Service name, including external providers")
     metric: str = Field(description=f"One of {', '.join(Metric)}")
-    start: str | None = Field(None, description="ISO 8601 UTC start time")
-    end: str | None = Field(None, description="ISO 8601 UTC end time")
+    start: str | None = Field(None, description="ISO 8601 UTC start time, inclusive")
+    end: str | None = Field(None, description="ISO 8601 UTC end time, exclusive")
+
+
+class ListAlerts(BaseModel):
+    """List monitors that fired in a time window, earliest first. Each alert names the series that
+    crossed its threshold, when it first did, and the value and threshold at that moment. Monitors cover
+    error rate, latency and throughput on every service, and connection pool use on pooled services."""
+
+    start: str | None = Field(None, description="ISO 8601 UTC start time, inclusive")
+    end: str | None = Field(None, description="ISO 8601 UTC end time, exclusive")
 
 
 class ListDeploys(BaseModel):
-    """Code and config deploys in a time window."""
+    """List code and config deploys across all services in a time window, from the deploy tracker.
+    Each deploy has an id, time, service, kind (code or config) and the version it shipped."""
 
-    start: str | None = Field(None, description="ISO 8601 UTC start time")
-    end: str | None = Field(None, description="ISO 8601 UTC end time")
+    start: str | None = Field(None, description="ISO 8601 UTC start time, inclusive")
+    end: str | None = Field(None, description="ISO 8601 UTC end time, exclusive")
 
 
 class GetDiff(BaseModel):
-    """The diff a deploy shipped."""
+    """Show the diff a deploy shipped, as a unified diff of the changed code or config."""
 
-    deploy_id: str
+    deploy_id: str = Field(description="A deploy id from list_deploys or list_pull_requests, like chg-002")
+
+
+class ListPullRequests(BaseModel):
+    """List pull requests in a service's repository. Merged pull requests link to the deploy that shipped
+    them; open ones have not been deployed."""
+
+    service: str = Field(description="An owned service")
+    state: str = Field("merged", description="merged or open")
+
+
+class GetService(BaseModel):
+    """Look up a service in the service catalogue: owning team, tier, language, repository, what it
+    depends on and what calls it, and its database pool size. External providers show the vendor and
+    status page instead."""
+
+    service: str
+
+
+class GetPodStatus(BaseModel):
+    """Show a service's pods from the cluster: the image running, how many replicas are ready, and
+    restarts per pod."""
+
+    service: str = Field(description="An owned service")
+
+
+class ListFeatureFlags(BaseModel):
+    """List a service's feature flags with their state, rollout percentage and when each last changed."""
+
+    service: str
+
+
+class GetOncall(BaseModel):
+    """Show who is on call for a service's team right now, primary and secondary."""
+
+    service: str
 
 
 class SearchRunbooks(BaseModel):
-    """Search runbooks and past postmortems."""
+    """Search the team wiki for runbooks and past postmortems. Returns the best matches with their
+    summary and steps."""
 
-    query: str
+    query: str = Field(description="Free text, for example the error message or symptom")
 
 
 class SubmitVerdict(BaseModel):
@@ -73,6 +124,12 @@ _TOOLS: dict[str, tuple[type[BaseModel], str | None]] = {
     "query_metrics": (QueryMetrics, "query_metrics"),
     "list_deploys": (ListDeploys, "list_deploys"),
     "get_diff": (GetDiff, "get_diff"),
+    "list_alerts": (ListAlerts, "list_alerts"),
+    "list_pull_requests": (ListPullRequests, "list_pull_requests"),
+    "get_service": (GetService, "get_service"),
+    "get_pod_status": (GetPodStatus, "get_pod_status"),
+    "list_feature_flags": (ListFeatureFlags, "list_feature_flags"),
+    "get_oncall": (GetOncall, "get_oncall"),
     "search_runbooks": (SearchRunbooks, "search_runbooks"),
     "submit_verdict": (SubmitVerdict, None),
 }

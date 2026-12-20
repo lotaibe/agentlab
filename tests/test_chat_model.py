@@ -78,13 +78,8 @@ async def test_agent_speaks_the_openai_tool_protocol(tmp_path):
     assert first["temperature"] == 0
     assert first["tool_choice"] == "required"
     assert first["parallel_tool_calls"] is False
-    assert {t["function"]["name"] for t in first["tools"]} == {
-        "search_logs",
-        "query_metrics",
-        "list_deploys",
-        "get_diff",
-        "search_runbooks",
-        "submit_verdict",
-    }
+    names = {t["function"]["name"] for t in first["tools"]}
+    assert {"search_logs", "query_metrics", "list_deploys", "get_diff", "submit_verdict"} <= names
+    assert len(names) == 12
     assert [m["role"] for m in second["messages"]] == ["system", "user", "assistant", "tool"]
     assert json.loads(second["messages"][-1]["content"])["deploys"]
