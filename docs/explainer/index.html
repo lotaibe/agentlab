@@ -131,8 +131,8 @@ end came from fixing a bug of mine, not the model.</p>
 <div class="tiles">
   <div class="tile"><b>0/10</b><span>incidents solved on the first run: the model answered every page in prose</span></div>
   <div class="tile"><b>3</b><span>serving settings before every task reached a verdict</span></div>
-  <div class="tile"><b>{{B2_RATE}}</b><span>of 50 incidents solved unloaded, with an on-call procedure and twelve tools</span></div>
-  <div class="tile"><b>{{READ_DIFF}}</b><span>of the config-change misses read the exact diff that caused it, and still blamed the wrong thing</span></div>
+  <div class="tile"><b>23/50</b><span>incidents solved unloaded with twelve tools and realistic log lines, against 33/50 with six</span></div>
+  <div class="tile"><b>6 of 7</b><span>config-change misses in the first baseline read the exact diff that caused them, and still blamed the wrong thing</span></div>
 </div>
 
 <figure id="shop">
@@ -233,7 +233,7 @@ matched the pattern against the message only, and error messages rarely contain 
 "call to payments failed: HTTP 503" or "connection pool exhausted (50/50 in use)". Every search came back
 empty, so the model tried again. A grep over a log line would have matched the level, so that is what it does
 now. Searches also return the latest matches instead of the oldest, since the page is at the end of the window.
-Log searches per task fell from 9.2 to 4.5 in the next run, and to 2.6 in the baseline.</p>
+Log searches per task fell from 9.2 to 4.5 in the next run, and to 2.6 in the first baseline.</p>
 
 <p>The same run added an on-call procedure to the system prompt: search errors across all services, read the
 diffs of recent deploys on services that are failing, then follow errors to the deepest failing service and
@@ -252,7 +252,24 @@ engineer works from a runbook too. Together, the two changes took run 5 from one
   <code>001_baseline-20261220-213257-31dff2c</code> with all twelve.</figcaption>
 </figure>
 
-{{BASELINE_PROSE}}
+<p>With six tools the agent solved 33 of 50. The misses are mostly not about finding evidence. In six of the
+seven config-change misses it read the exact diff that cut a client timeout from seconds to a couple of
+hundred milliseconds, and still called it a slow dependency. The error says "timeout after 200ms calling
+pricing", and the model believed the error over the diff. Only one of the seven checked the callee's own
+latency, which would have ruled that out. Pool leaks went
+to an unrelated deploy that happened to sit nearby. Tools gave it information; weighing two pieces of
+evidence that disagree is the part a 7B model at temperature 0 skips.</p>
+
+<p>Then I made the shop less kind. Six more tools joined, and log lines got the fields real ones carry: pod,
+host and trace id. Nothing new depends on the fault. Success fell to 23 of 50. The new tools were barely used,
+13 calls across 50 tasks against 212 log searches, so the cost came from the log lines. Tokens per task went
+from 23,000 to 75,600, the largest task read 277,000, and six tasks hit the 20-call limit repeating searches.
+Expired certificates fell from ten of ten to three: the agent still found the TLS errors, then named the
+service that logged them instead of the one whose certificate had expired. Both changes went in together, so
+the run can't fully separate them, but the call counts point at the logs.</p>
+
+<p>That second run is the baseline I'll measure load against. It is the more realistic workload, and at 46%,
+somewhere between 33% and 60% with 50 tasks, it has room to fall.</p>
 
 <figure id="cost">
   <div class="kicker">Figure 05 · What a task costs</div>
@@ -286,7 +303,7 @@ happens to the answers when the server is slow.</p>
 </footer>
 </main>
 <div class="tip" id="tip"></div>
-<script id="lab-data">window.LAB = {};</script>
+<script id="lab-data">window.LAB = {"checks": [{"run": "1", "label": "tool choice auto", "id": "000_tool_check-20261219-203256-3b2e00c", "tasks": 10, "correct": 0, "verdicts": 0, "tool_calls": 0, "failed_calls": 0, "llm_calls": 1, "tokens": 1893, "seconds_p50": 38, "prefix_hit": 0.846}, {"run": "2", "label": "tool call required", "id": "000_tool_check-20261219-212432-c0d256b", "tasks": 10, "correct": 1, "verdicts": 6, "tool_calls": 108, "failed_calls": 16, "llm_calls": 2.9, "tokens": 11127, "seconds_p50": 53, "prefix_hit": 0.6659999999999999}, {"run": "3", "label": "one call per turn", "id": "000_tool_check-20261220-001835-a3a35ff", "tasks": 10, "correct": 2, "verdicts": 4, "tool_calls": 44, "failed_calls": 0, "llm_calls": 5.4, "tokens": 10230, "seconds_p50": 80, "prefix_hit": 0.887}, {"run": "4", "label": "compact JSON", "id": "000_tool_check-20261220-013500-60dde46", "tasks": 10, "correct": 1, "verdicts": 10, "tool_calls": 127, "failed_calls": 4, "llm_calls": 13.7, "tokens": 30406, "seconds_p50": 71, "prefix_hit": 0.91}, {"run": "5", "label": "on-call procedure", "id": "000_tool_check-20261220-025444-4afc9f3", "tasks": 10, "correct": 4, "verdicts": 9, "tool_calls": 87, "failed_calls": 6, "llm_calls": 9.7, "tokens": 33118, "seconds_p50": 35, "prefix_hit": 0.882}], "baselines": [{"label": "six tools", "id": "001_baseline-20261220-201523-a5a1659", "tasks": 50, "correct": 33, "verdicts": 50, "tool_calls": 288, "failed_calls": 11, "llm_calls": 6.8, "tokens": 23006, "seconds_p50": 27, "prefix_hit": 0.863, "by_kind": {"bad_deploy": {"correct": 8, "tasks": 10}, "config_change": {"correct": 3, "tasks": 10}, "slow_dependency": {"correct": 6, "tasks": 10}, "pool_leak": {"correct": 6, "tasks": 10}, "expired_certificate": {"correct": 10, "tasks": 10}}, "shapes": [["config_change called slow_dependency", 6], ["pool_leak called bad_deploy", 3], ["slow_dependency called config_change", 3], ["config_change called expired_certificate", 1], ["bad_deploy called slow_dependency", 1], ["slow_dependency called bad_deploy", 1], ["right kind, wrong service", 1], ["pool_leak called slow_dependency", 1]], "misses_that_read_the_culprit_diff": 6}, {"label": "twelve tools", "id": "001_baseline-20261220-213257-31dff2c", "tasks": 50, "correct": 23, "verdicts": 44, "tool_calls": 408, "failed_calls": 23, "llm_calls": 9.2, "tokens": 75586, "seconds_p50": 30, "prefix_hit": 0.9, "by_kind": {"bad_deploy": {"correct": 9, "tasks": 10}, "config_change": {"correct": 3, "tasks": 10}, "slow_dependency": {"correct": 5, "tasks": 10}, "pool_leak": {"correct": 3, "tasks": 10}, "expired_certificate": {"correct": 3, "tasks": 10}}, "shapes": [["right kind, wrong service", 7], ["config_change called slow_dependency", 5], ["pool_leak called slow_dependency", 3], ["slow_dependency called config_change", 2], ["pool_leak called config_change", 1], ["bad_deploy called slow_dependency", 1], ["expired_certificate called config_change", 1], ["config_change called bad_deploy", 1]], "misses_that_read_the_culprit_diff": 6}]};</script>
 <script>
 const NS = "http://www.w3.org/2000/svg";
 function el(tag, attrs = {}, parent) {
@@ -351,11 +368,12 @@ const pct = (a, b) => Math.round(100 * a / b) + "%";
   text(svg, 70, 245, "call to payments failed: HTTP 503", { "text-anchor": "middle", class: "mono" });
 })();
 
+const SHORT = { 1: "auto", 2: "required", 3: "one per turn", 4: "compact JSON", 5: "procedure" };
 (function runs() {
   const svg = document.getElementById("runs-svg");
   const rows = [
-    ...LAB.checks.map(c => ({ ...c, name: "Run " + c.run, sub: c.label })),
-    ...LAB.baselines.map(b => ({ ...b, name: "Baseline", sub: b.label })),
+    ...LAB.checks.map(c => ({ ...c, name: "Run " + c.run, sub: c.label, short: SHORT[c.run] })),
+    ...LAB.baselines.map(b => ({ ...b, name: "Baseline", sub: b.label, short: b.label })),
   ];
   const L = 40, T = 14, B = 250, w = 680 - L - 10, step = w / rows.length, bw = step * 0.3;
   for (const v of [0, 25, 50, 75, 100]) {
@@ -371,7 +389,7 @@ const pct = (a, b) => Math.round(100 * a / b) + "%";
     };
     const parts = [bar(r.verdicts / r.tasks, -bw - 1, "var(--blue-soft)"), bar(r.correct / r.tasks, 1, "var(--s1)")];
     text(svg, x, B + 16, r.name, { "text-anchor": "middle", class: "ink" });
-    text(svg, x, B + 30, r.sub, { "text-anchor": "middle" });
+    text(svg, x, B + 30, r.short, { "text-anchor": "middle" });
     for (const p of parts) {
       p.addEventListener("mousemove", ev => showTip(ev,
         `<b>${r.name}: ${r.sub}</b><div class="r"><span>verdicts</span><span>${r.verdicts}/${r.tasks}</span></div>` +
@@ -391,7 +409,7 @@ const pct = (a, b) => Math.round(100 * a / b) + "%";
   const svg = document.getElementById("kinds-svg"), seg = document.getElementById("kinds-seg"), list = document.getElementById("kinds-misses");
   const order = ["bad_deploy", "config_change", "slow_dependency", "pool_leak", "expired_certificate"];
   const buttons = LAB.baselines.map((b, i) => {
-    const btn = el("button", {}, null);
+    const btn = document.createElement("button");
     btn.textContent = b.label;
     btn.onclick = () => draw(i);
     seg.appendChild(btn);
