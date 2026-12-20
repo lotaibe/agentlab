@@ -101,3 +101,25 @@ so the agent has to read the log lines themselves.
 The tool calls did not keep their arguments, so why Mistral repeats log searches cannot be
 told from this run. They are kept from now on.
 
+## Run 5, 2026-12-20 (job 6b274377, commit 4afc9f3)
+
+Mistral-7B as in run 4, plus an on-call procedure in the system prompt, and `search_logs`
+matching the pattern against the whole line and returning the latest matches.
+
+| Correct | Verdicts | Evidence support | Tool calls | Failed calls | LLM calls per task | Tokens per task | p50 seconds | Prefix hit |
+|---|---|---|---|---|---|---|---|---|
+| 4/10 | 9 | 0.78 | 87 | 6 | 9.7 | 33,118 | 35 | 88% |
+
+Solved: bad_deploy-7000, config_change-7001, slow_dependency-7002, expired_certificate-7009.
+The agent now follows the procedure: errors across all services first, then deploys and diffs,
+then metrics. The ten-search loops are gone, and it cites ids it has read.
+
+Of the six misses, four name the right service and the wrong kind or the right kind and the
+wrong service. The model finds the trail but misreads it, for example reading a code diff on
+inventory and still calling it a pool leak. Two tasks called get_diff on a placeholder id
+before listing deploys, and one hit the call limit searching for TLS errors under WARN when
+they are logged under ERROR.
+
+Ten tasks is too few to pin the rate: 4/10 is consistent with anything from about 15% to 70%.
+The week 2 baseline on all 50 scenarios will give the real number.
+
