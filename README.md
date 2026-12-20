@@ -22,7 +22,8 @@ Any of these can turn out wrong.
 
 The workload is an incident investigation. A seeded generator builds a small invented system of
 services, injects one fault, and writes the logs, metrics and deploys it would produce. An agent
-investigates with four local tools whose latency is set per run, and returns a root cause and the
+investigates with twelve local tools, the kind a real on-call agent reaches through tool servers
+(logs, metrics, alerts, deploys, diffs, pull requests, pods and more), whose latency is set per run, and returns a root cause and the
 evidence it used. The verdict is graded against the injected fault, so every run has a known right
 answer.
 
@@ -58,7 +59,16 @@ uv run agentlab check --base-url http://localhost:8000/v1 --model <model> --coun
 It writes one JSON line per task to `runs/check.jsonl` and prints the success rate, evidence
 support, failed tool calls and tokens per task.
 
+GPU runs go to Hugging Face Jobs on an L4, one directory per experiment under `experiments/`:
+
+```bash
+uv run --group jobs python scripts/hfjobs.py submit experiments/001_baseline/spec.toml
+```
+
 ## Status
 
-Week 1: environment, tools and agent are built and tested against a scripted model and a fake
-OpenAI endpoint. Next is the tool-calling check on a real model.
+Mistral-7B investigates through vLLM's tool calls once three things are set: a required tool
+call on every turn, one call per turn, and compact JSON under the structured output grammar
+([000](experiments/000_tool_check/README.md)). With a short on-call procedure it solved 30 of 50
+scenarios unloaded ([001](experiments/001_baseline/README.md)). Next is the same baseline with
+the twelve-tool set, then the load driver through the InferenceLab gateway.
