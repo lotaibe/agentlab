@@ -29,7 +29,17 @@ def test_logs_filter_by_service_pattern_and_level(stored):
         if log.service == service and log.level is Level.ERROR and "exception" in log.message.lower()
     ]
     assert total == len(expected) > 3
-    assert lines == expected[:3]
+    assert lines == expected[-3:]
+
+
+def test_pattern_matches_the_whole_line_like_grep(stored):
+    scenario, signals = stored
+    errors, total = signals.logs(scenario.id, 0, scenario.duration, pattern="error", limit=1000)
+    assert total == sum(log.level is Level.ERROR or "error" in log.message.lower() for log in scenario.logs)
+    assert any("error" not in log.message.lower() for log in errors)
+    service = scenario.fault.service
+    _, by_name = signals.logs(scenario.id, 0, scenario.duration, pattern=service, limit=1)
+    assert by_name >= sum(log.service == service for log in scenario.logs)
 
 
 def test_logs_respect_the_window(stored):

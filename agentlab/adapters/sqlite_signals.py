@@ -33,7 +33,7 @@ class SqliteIncidentSignals:
             where.append("service = ?")
             params.append(service)
         if pattern:
-            where.append("instr(lower(message), lower(?)) > 0")
+            where.append("instr(lower(level || ' ' || service || ' ' || message), lower(?)) > 0")
             params.append(pattern)
         if level:
             where.append("level = ?")
@@ -41,10 +41,11 @@ class SqliteIncidentSignals:
         clause = " AND ".join(where)
         (total,) = self._db.execute(f"SELECT count(*) FROM logs WHERE {clause}", params).fetchone()
         rows = self._db.execute(
-            f"SELECT id, service, at, level, message FROM logs WHERE {clause} ORDER BY at, id LIMIT ?",
+            f"SELECT id, service, at, level, message FROM logs WHERE {clause}"
+            " ORDER BY at DESC, id DESC LIMIT ?",
             [*params, limit],
         )
-        return [LogLine(i, s, a, Level(lv), m) for i, s, a, lv, m in rows], total
+        return [LogLine(i, s, a, Level(lv), m) for i, s, a, lv, m in reversed(rows.fetchall())], total
 
     def metric(
         self, scenario_id: str, service: str, metric: Metric, start: int, end: int

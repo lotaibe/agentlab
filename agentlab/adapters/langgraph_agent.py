@@ -17,12 +17,15 @@ from agentlab.domain.topology import SHOP, Topology
 
 
 class SearchLogs(BaseModel):
-    """Search log lines, oldest first. Returns the total match count and up to `limit` lines."""
+    """Search log lines. Returns the total match count and the latest `limit` matches, oldest first."""
 
     service: str | None = Field(None, description="Only this service's logs")
     start: str | None = Field(None, description="ISO 8601 UTC start time")
     end: str | None = Field(None, description="ISO 8601 UTC end time")
-    pattern: str | None = Field(None, description="Case-insensitive text the message must contain")
+    pattern: str | None = Field(
+        None,
+        description="Case-insensitive text the line must contain, matched against level, service and message",
+    )
     level: str | None = Field(None, description=f"One of {', '.join(Level)}")
     limit: int = Field(20, description="Most lines to return, up to 100")
 
