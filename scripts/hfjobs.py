@@ -10,11 +10,10 @@ import tomllib
 from pathlib import Path
 
 from huggingface_hub import HfApi, Volume, get_token, snapshot_download
+from job_runner import mount_path, variant_model
 
 ROOT = Path(__file__).resolve().parents[1]
 VLLM_IMAGE = "vllm/vllm-openai:v0.34.0"
-MODEL_ID = "mistralai/Mistral-7B-Instruct-v0.3"
-MODEL_REVISION = "c170c708c41dac9275d15a8fff4eca08d52bab71"
 UV_VERSION = "0.7.13"
 
 
@@ -61,7 +60,7 @@ tarfile.open(hf_hub_download("{repo}", "{bundle}", repo_type="dataset")).extract
 PY
 pip install -q uv=={UV_VERSION}
 UV_PROJECT_ENVIRONMENT=/work/.venv uv sync -q --frozen --no-dev --python 3.12
-python3 /work/scripts/job_runner.py --spec {spec} --model-path /model \\
+python3 /work/scripts/job_runner.py --spec {spec} \\
   --out /work/results --upload-repo {repo} --run-id {run_id}
 """
 
@@ -87,7 +86,10 @@ def submit(a: argparse.Namespace) -> None:
         secrets={"HF_TOKEN": get_token()},
         flavor=spec["flavor"],
         timeout=seconds(spec["timeout"]),
-        volumes=[Volume(type="model", source=MODEL_ID, mount_path="/model", revision=MODEL_REVISION)],
+        volumes=[
+            Volume(type="model", source=model, mount_path=mount_path(model), revision=revision)
+            for model, revision in sorted({variant_model(spec, v) for v in spec["variants"]})
+        ],
         labels={"project": "agentlab", "experiment": name},
     )
     record = {

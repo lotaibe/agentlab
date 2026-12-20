@@ -13,7 +13,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 AGENTLAB = ROOT / ".venv/bin/agentlab"
 PORT = 8000
-SERVED_MODEL = "mistral-7b"
+SERVED_MODEL = "agent"
+
+
+def variant_model(spec: dict, variant: dict) -> tuple[str, str]:
+    return variant.get("model", spec["model"]), variant.get("revision", spec["revision"])
+
+
+def mount_path(model_id: str) -> str:
+    return "/models/" + model_id.replace("/", "--")
 
 
 def log(msg: str) -> None:
@@ -35,8 +43,9 @@ def wait_healthy(proc: subprocess.Popen, timeout_s: float) -> None:
     raise TimeoutError("engine did not become healthy")
 
 
-def run_variant(spec: dict, variant: dict, model_path: str, db: Path, out: Path) -> dict:
+def run_variant(spec: dict, variant: dict, db: Path, out: Path) -> dict:
     out.mkdir(parents=True, exist_ok=True)
+    model_path = mount_path(variant_model(spec, variant)[0])
     cmd = [
         "vllm",
         "serve",
@@ -108,7 +117,6 @@ def upload(repo: str, run_id: str, out: Path) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--spec", required=True)
-    ap.add_argument("--model-path", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--upload-repo")
     ap.add_argument("--run-id", required=True)
@@ -123,7 +131,7 @@ def main() -> None:
     try:
         for variant in spec["variants"]:
             try:
-                summaries.append(run_variant(spec, variant, a.model_path, db, out / variant["name"]))
+                summaries.append(run_variant(spec, variant, db, out / variant["name"]))
             except Exception as e:  # noqa: BLE001
                 log(f"{variant['name']}: {e!r}")
                 summaries.append({"variant": variant["name"], "error": repr(e)})
