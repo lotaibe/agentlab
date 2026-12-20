@@ -62,7 +62,7 @@ class SubmitVerdict(BaseModel):
     """Report the root cause. Ends the investigation."""
 
     root_cause: str = Field(description=f"One of {', '.join(FaultKind)}")
-    service: str = Field(description="The service where the fault is")
+    service: str = Field(description="The service where the fault is, often not the one that paged")
     evidence: list[str] = Field(
         description="Ids you relied on: log ids, deploy ids, series like cart:error_rate"
     )
@@ -103,7 +103,18 @@ def system_prompt(topology: Topology) -> str:
         "evidence you relied on. Exactly one fault was injected. Symptoms spread to callers, so the service "
         "that paged is often not the cause.\n\n"
         f"Services:\n{services}\n\n"
-        f"Root cause kinds: {', '.join(FaultKind)}."
+        f"Root cause kinds: {', '.join(FaultKind)}.\n\n"
+        "On-call procedure:\n"
+        "1. Search ERROR logs, then WARN logs, across all services for the 15 minutes before the page.\n"
+        "2. List deploys from the hour before the page. Read the diff of each deploy on a service "
+        "that is logging errors. A code bug that matches the errors is bad_deploy; a changed setting "
+        "such as a lower timeout is config_change. Either way the cause is the service that deployed.\n"
+        "3. If no diff explains the errors, follow errors that name another service to the deepest "
+        "one and query its metrics: latency rising on its own is slow_dependency, pool_in_use at its "
+        "limit is pool_leak, requests_per_s near zero while callers log TLS errors is "
+        "expired_certificate.\n"
+        "4. Call submit_verdict with that service, not the one that paged, citing the log, deploy "
+        "and series ids you read. Never cite an id you have not seen in a tool result."
     )
 
 
