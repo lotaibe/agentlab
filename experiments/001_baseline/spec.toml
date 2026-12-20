@@ -1,0 +1,12 @@
+flavor = "l4x1"
+timeout = "60m"
+scenarios = 50
+max_llm_calls = 20
+model = "mistralai/Mistral-7B-Instruct-v0.3"
+revision = "c170c708c41dac9275d15a8fff4eca08d52bab71"
+vllm_args = "--max-model-len 32768 --gpu-memory-utilization 0.90 --enable-auto-tool-choice"
+
+[[variants]]
+name = "unloaded"
+vllm_args = "--tool-call-parser mistral --structured-outputs-config '{\"backend\": \"xgrammar\", \"disable_any_whitespace\": true}'"
+check_args = "--tool-choice required"

@@ -14,5 +14,6 @@ seeds run only on the cells behind a headline number. The rest run one seed.
 | 000_tool_check run 3 | 45m | $0.60 | $0.25 | 1,088 s | $0.24 |
 | 000_tool_check run 4 | 60m | $0.80 | $0.30 | 1,275 s | $0.28 |
 | 000_tool_check run 5 | 45m | $0.60 | $0.25 | 581 s | $0.13 |
+| 001_baseline | 60m | $0.80 | $0.50 | | |
 
-Planned worst case: $3.80. Spent: $1.18.
+Planned worst case: $4.60. Spent: $1.18.
