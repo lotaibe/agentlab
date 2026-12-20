@@ -49,6 +49,15 @@ async def test_every_call_waits_its_latency_first(setup):
     assert [c.name for c in toolbox.calls] == ["list_deploys", "search_runbooks"]
 
 
+async def test_calls_keep_the_arguments_given(setup):
+    _, toolbox, _ = setup
+    await toolbox.search_logs(service="cart", level="ERROR")
+    await toolbox.get_diff("chg-999")
+    logs, diff = toolbox.calls
+    assert logs.args == {"service": "cart", "level": "ERROR", "limit": 20}
+    assert diff.args == {"deploy_id": "chg-999"} and diff.failed
+
+
 async def test_the_bad_deploy_is_findable(setup):
     scenario, toolbox, _ = setup
     deploys = (await toolbox.list_deploys())["deploys"]

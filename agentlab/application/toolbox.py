@@ -51,6 +51,7 @@ class ToolCall:
     name: str
     delay: float
     failed: bool
+    args: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -94,7 +95,16 @@ class Toolbox:
                 ],
             }
 
-        return await self._call("search_logs", run)
+        return await self._call(
+            "search_logs",
+            run,
+            service=service,
+            start=start,
+            end=end,
+            pattern=pattern,
+            level=level,
+            limit=limit,
+        )
 
     async def query_metrics(
         self, service: str, metric: str, start: str | None = None, end: str | None = None
@@ -111,7 +121,7 @@ class Toolbox:
                 "points": [[self.clock.iso(p.at), p.value] for p in points],
             }
 
-        return await self._call("query_metrics", run)
+        return await self._call("query_metrics", run, service=service, metric=metric, start=start, end=end)
 
     async def list_deploys(self, start: str | None = None, end: str | None = None) -> dict[str, Any]:
         def run() -> dict[str, Any]:
@@ -130,7 +140,7 @@ class Toolbox:
                 ]
             }
 
-        return await self._call("list_deploys", run)
+        return await self._call("list_deploys", run, start=start, end=end)
 
     async def get_diff(self, deploy_id: str) -> dict[str, Any]:
         def run() -> dict[str, Any]:
@@ -139,7 +149,7 @@ class Toolbox:
                 raise InvalidArgument(f"no deploy {deploy_id!r}")
             return {"id": change.id, "service": change.service, "kind": change.kind, "diff": change.diff}
 
-        return await self._call("get_diff", run)
+        return await self._call("get_diff", run, deploy_id=deploy_id)
 
     async def search_runbooks(self, query: str) -> dict[str, Any]:
         def run() -> dict[str, Any]:
@@ -149,17 +159,18 @@ class Toolbox:
                 ]
             }
 
-        return await self._call("search_runbooks", run)
+        return await self._call("search_runbooks", run, query=query)
 
-    async def _call(self, name: str, run: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    async def _call(self, name: str, run: Callable[[], dict[str, Any]], **args: Any) -> dict[str, Any]:
+        args = {k: v for k, v in args.items() if v is not None}
         delay = self.latency.sample(name)
         await self.sleep(delay)
         try:
             result = run()
         except InvalidArgument as e:
-            self.calls.append(ToolCall(name, delay, failed=True))
+            self.calls.append(ToolCall(name, delay, failed=True, args=args))
             return {"error": str(e)}
-        self.calls.append(ToolCall(name, delay, failed=False))
+        self.calls.append(ToolCall(name, delay, failed=False, args=args))
         return result
 
     def _known_service(self, service: str) -> None:
