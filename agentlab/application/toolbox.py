@@ -5,9 +5,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
 from agentlab.application.ports import IncidentSignals, RunbookSearch
+from agentlab.domain import platform
 from agentlab.domain.incident import Level, Metric, series_id
+from agentlab.domain.topology import SHOP, Topology
 
 MAX_LOG_LINES = 100
+BASELINE_WINDOW = 600
 
 
 class ToolLatency(Protocol):
@@ -61,6 +64,7 @@ class Toolbox:
     signals: IncidentSignals
     runbooks: RunbookSearch
     latency: ToolLatency
+    topology: Topology = SHOP
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
     calls: list[ToolCall] = field(default_factory=list)
 
@@ -90,6 +94,7 @@ class Toolbox:
                         "service": x.service,
                         "level": x.level,
                         "msg": x.message,
+                        **platform.log_context(x.id, x.service),
                     }
                     for x in lines
                 ],
@@ -160,6 +165,108 @@ class Toolbox:
             }
 
         return await self._call("search_runbooks", run, query=query)
+
+    async def list_alerts(self, start: str | None = None, end: str | None = None) -> dict[str, Any]:
+        def run() -> dict[str, Any]:
+            lo, hi = self.clock.window(start, end)
+            alerts = [a for name in self.topology.names for a in self._alerts(name, lo, hi)]
+            return {"alerts": sorted(alerts, key=lambda a: a["fired_at"])}
+
+        return await self._call("list_alerts", run, start=start, end=end)
+
+    async def get_service(self, service: str) -> dict[str, Any]:
+        def run() -> dict[str, Any]:
+            self._known_service(service)
+            return platform.service_card(self.topology, service)
+
+        return await self._call("get_service", run, service=service)
+
+    async def get_pod_status(self, service: str) -> dict[str, Any]:
+        def run() -> dict[str, Any]:
+            self._known_service(service)
+            if self.topology[service].external:
+                raise InvalidArgument(f"{service} is an external provider, it has no pods here")
+            deployed = [
+                c
+                for c in self.signals.changes(self.scenario_id, 0, self.clock.duration)
+                if c.service == service
+            ]
+            image = deployed[-1].version if deployed else "stable"
+            pods = [
+                {"name": platform.pod_name(service, i), "ready": True, "restarts": 0}
+                for i in range(platform.REPLICAS)
+            ]
+            return {
+                "service": service,
+                "image": f"{service}:{image}",
+                "desired": platform.REPLICAS,
+                "ready": platform.REPLICAS,
+                "pods": pods,
+            }
+
+        return await self._call("get_pod_status", run, service=service)
+
+    async def list_feature_flags(self, service: str) -> dict[str, Any]:
+        def run() -> dict[str, Any]:
+            self._known_service(service)
+            return {"service": service, "flags": platform.feature_flags(service)}
+
+        return await self._call("list_feature_flags", run, service=service)
+
+    async def list_pull_requests(self, service: str, state: str = "merged") -> dict[str, Any]:
+        def run() -> dict[str, Any]:
+            self._known_service(service)
+            if state == "open":
+                return {"service": service, "pull_requests": platform.open_pull_requests(service)}
+            if state != "merged":
+                raise InvalidArgument("state must be merged or open")
+            merged = [
+                {
+                    "number": 1000 + int(c.id.split("-")[1]),
+                    "title": platform.merged_title(c.kind, c.version),
+                    "merged_at": self.clock.iso(c.at),
+                    "deploy_id": c.id,
+                }
+                for c in self.signals.changes(self.scenario_id, 0, self.clock.duration)
+                if c.service == service
+            ]
+            return {"service": service, "pull_requests": merged}
+
+        return await self._call("list_pull_requests", run, service=service, state=state)
+
+    async def get_oncall(self, service: str) -> dict[str, Any]:
+        def run() -> dict[str, Any]:
+            self._known_service(service)
+            return platform.oncall(service)
+
+        return await self._call("get_oncall", run, service=service)
+
+    def _alerts(self, service: str, lo: int, hi: int) -> list[dict[str, Any]]:
+        monitors = [
+            (Metric.ERROR_RATE, lambda base: max(3 * base, base + 0.01), True),
+            (Metric.LATENCY_P95_MS, lambda base: 3 * base, True),
+            (Metric.REQUESTS_PER_S, lambda base: 0.3 * base, False),
+        ]
+        if self.topology[service].pooled:
+            monitors.append((Metric.POOL_IN_USE, lambda _: 0.9 * platform.POOL_SIZE, True))
+        alerts = []
+        for metric, threshold, above in monitors:
+            history = self.signals.metric(self.scenario_id, service, metric, 0, BASELINE_WINDOW)
+            if not history:
+                continue
+            limit = threshold(sorted(p.value for p in history)[len(history) // 2])
+            for point in self.signals.metric(self.scenario_id, service, metric, lo, hi):
+                if (point.value > limit) if above else (point.value < limit):
+                    alerts.append(
+                        {
+                            "series": series_id(service, metric),
+                            "fired_at": self.clock.iso(point.at),
+                            "value": round(point.value, 4),
+                            "threshold": round(limit, 4),
+                        }
+                    )
+                    break
+        return alerts
 
     async def _call(self, name: str, run: Callable[[], dict[str, Any]], **args: Any) -> dict[str, Any]:
         args = {k: v for k, v in args.items() if v is not None}
