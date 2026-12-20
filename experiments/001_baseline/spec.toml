@@ -1,5 +1,5 @@
 flavor = "l4x1"
-timeout = "60m"
+timeout = "75m"
 scenarios = 50
 max_llm_calls = 20
 model = "mistralai/Mistral-7B-Instruct-v0.3"
