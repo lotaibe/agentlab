@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentLab: teaching a 7B model to work an incident</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9;
+  --surface: #ffffff;
+  --ink: #191919;
+  --ink-2: #666666;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --border: rgba(11, 11, 11, 0.10);
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
+  --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2;
+  --blue-soft: #84b9f3;
+  --critical: #dc3c3d;
+  --wait: #cfcfcf;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255, 255, 255, 0.10);
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+    --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef;
+    --blue-soft: #1b64be; --wait: #474747;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--page); color: var(--ink);
+  font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+main { max-width: 760px; margin: 0 auto; padding: 48px 20px 80px; }
+h1 { font-size: 30px; line-height: 1.2; margin: 0 0 12px; font-weight: 650; }
+.dek { font-size: 19px; color: var(--ink-2); margin: 0 0 8px; line-height: 1.4; }
+.byline { font-size: 13px; color: var(--ink-2); margin: 0 0 32px; }
+.setup { font: 12px/1.5 var(--mono); color: var(--ink-2); margin: 28px 0 20px; }
+p { margin: 0 0 16px; }
+a { color: var(--s1); }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 0 0 40px; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
+.tile b { display: block; font-size: 28px; font-weight: 650; line-height: 1.1; margin-bottom: 6px; }
+.tile span { font-size: 13px; color: var(--ink-2); line-height: 1.35; display: block; }
+figure { margin: 0 0 40px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px; }
+.kicker { font: 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); margin-bottom: 10px; }
+figure h2 { font-size: 19px; margin: 0 0 6px; font-weight: 650; }
+.sub { font-size: 14px; color: var(--ink-2); margin: 0 0 14px; }
+button {
+  font: 13px system-ui, sans-serif; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; cursor: pointer;
+}
+button:hover { background: var(--page); }
+button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.seg { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--ink-2); margin: 0 0 10px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.legend i.line { height: 2px; border-radius: 1px; vertical-align: 3px; width: 16px; }
+.legend i.dash { height: 0; border-top: 2px dashed; background: none !important; vertical-align: 3px; width: 16px; border-radius: 0; }
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { font: 11px system-ui, sans-serif; fill: var(--ink-2); }
+svg text.ink { fill: var(--ink); }
+svg text.mono { font-family: var(--mono); font-size: 10px; letter-spacing: .04em; }
+svg.arch .frame { fill: none; stroke: var(--axis); stroke-dasharray: 4 4; }
+svg.arch .box { fill: none; stroke: var(--axis); stroke-width: 1.25; }
+svg.arch .edge { fill: none; stroke: var(--axis); stroke-width: 1.25; }
+svg.arch .arrowhead { fill: var(--axis); }
+svg.arch text { font: 11.5px system-ui, sans-serif; fill: var(--ink-2); }
+svg.arch text.name { font-size: 13px; font-weight: 600; fill: var(--ink); }
+figcaption { font-size: 12px; color: var(--ink-2); margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
+.note { font-size: 13px; color: var(--ink-2); margin: 8px 0 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; margin-top: 10px; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--grid); }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--ink-2); font-weight: 500; }
+.tip {
+  position: fixed; pointer-events: none; background: var(--surface); color: var(--ink);
+  border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 12px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.12); opacity: 0; transition: opacity .1s; max-width: 280px; z-index: 10;
+}
+.tip b { font-weight: 600; }
+.tip .r { display: flex; justify-content: space-between; gap: 14px; }
+footer { font-size: 13px; color: var(--ink-2); }
+h2 { font-size: 21px; margin: 36px 0 12px; font-weight: 650; }
+code { font: 13px var(--mono); }
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.card { border: 1px solid var(--border); border-radius: 8px; padding: 12px; background: var(--page); }
+.card pre { font: 11px/1.45 var(--mono); margin: 0 0 10px; white-space: pre-wrap; color: var(--ink); }
+.card p { font-size: 13px; color: var(--ink-2); margin: 0; }
+.tiles.inner { margin: 0; }
+.misses { margin-top: 6px; }
+footer { font-size: 13px; color: var(--ink-2); margin-top: 40px; }
+@media (max-width: 640px) {
+  .tiles { grid-template-columns: 1fr 1fr; }
+  .cards { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<main>
+<h1>Teaching a 7B model to work an incident</h1>
+<p class="dek">Part 1 of AgentLab: what it took to get Mistral-7B investigating outages through vLLM tool calls, and why it still gets the answer wrong.</p>
+<p class="byline">December 2026</p>
+
+<p>In <a href="https://huggingface.co/spaces/Loibe/llm-overload">the first lab</a> I pushed vLLM past its
+limit and measured what a gateway in front of it could save. Every request there was one call. An agent is
+not. It is a chain of calls with tool calls in between, its context grows with every step, and the person
+waiting only cares when the whole task is done. That is the traffic I actually wanted to schedule.</p>
+
+<p>Scripted sessions are easy to make and easy to get wrong. A real agent decides how many steps it takes, how
+long its tool calls are, and what it reads back. So before measuring any scheduling I wanted an agent that
+does real work, on a model small enough to serve on one L4, with an answer I can check.</p>
+
+<p>The work is an on-call investigation. A seeded generator builds a small online shop of eleven services,
+injects exactly one fault, and writes the logs, metrics and deploys that fault would leave behind. The agent
+gets paged on a symptom, investigates with tools, and submits a root cause with the evidence it used. Because
+the fault was injected, every verdict can be graded.</p>
+
+<p>I assumed the hard part would be the model's reasoning. Most of the first four runs went on plumbing
+instead: the model writing its tool calls as prose, planning a whole investigation in one reply with made-up
+arguments, and a grammar that let it emit whitespace until it ran out of tokens. One of the biggest gains in the
+end came from fixing a bug of mine, not the model.</p>
+
+<p class="setup">Mistral-7B-Instruct-v0.3 · vLLM 0.34.0 · one NVIDIA L4 · LangGraph agent · twelve tools · temperature 0</p>
+
+<div class="tiles">
+  <div class="tile"><b>0/10</b><span>incidents solved on the first run: the model answered every page in prose</span></div>
+  <div class="tile"><b>3</b><span>serving settings before every task reached a verdict</span></div>
+  <div class="tile"><b>{{B2_RATE}}</b><span>of 50 incidents solved unloaded, with an on-call procedure and twelve tools</span></div>
+  <div class="tile"><b>{{READ_DIFF}}</b><span>of the config-change misses read the exact diff that caused it, and still blamed the wrong thing</span></div>
+</div>
+
+<figure id="shop">
+  <div class="kicker">Figure 01 · The workload</div>
+  <h2>The page is a symptom, the cause is somewhere else</h2>
+  <p class="sub">The invented shop, and one scenario from the catalogue. A connection pool leaks in payments.
+  Checkout pages first, because its calls to payments start failing. The agent has to walk the errors back.</p>
+  <div class="legend"><span><i style="background:var(--critical)"></i>injected fault</span><span><i style="background:var(--s4)"></i>paged</span><span><i style="background:var(--wait)"></i>external provider</span></div>
+  <svg id="shop-svg" viewBox="0 0 680 300" role="img" aria-label="Service graph with a fault in payments and the page on checkout"></svg>
+  <figcaption>Scenario <code>pool_leak-7003</code>. Each scenario has one fault of five kinds: bad deploy, config
+  change, slow dependency, connection pool leak, expired certificate. Every scenario also has unrelated deploys
+  and log noise, and errors spread to callers, so the obvious lead is often wrong.</figcaption>
+</figure>
+
+<p>The agent is a two-node LangGraph loop: think, then act. Each think step is one chat completion against
+vLLM with every tool's schema attached. Each act step runs the tool the model picked and appends the result.
+It ends when the model calls <code>submit_verdict</code>. Twelve tools stand in for what a real on-call agent
+reaches through tool servers: log search, metrics, alerts, deploys, diffs, pull requests, the service catalogue,
+pods, feature flags, on-call and the runbook wiki. They read from SQLite, so every run sees the same incident and
+the grader knows the answer. Their latency is injected, which matters in Part 2. The five check runs below
+had only logs, metrics, deploys, diffs and runbooks, plus the verdict; the other six tools joined for the
+final baseline.</p>
+
+<figure id="runs">
+  <div class="kicker">Figure 02 · Five runs</div>
+  <h2>From prose to verdicts</h2>
+  <p class="sub">Ten incidents per run, then 50 for the baseline. Each run changed one thing. Verdicts are tasks
+  that ended with a parsed <code>submit_verdict</code>; correct is the right kind on the right service.</p>
+  <div class="legend"><span><i style="background:var(--blue-soft)"></i>reached a verdict</span><span><i style="background:var(--s1)"></i>correct</span></div>
+  <svg id="runs-svg" viewBox="0 0 680 300" role="img" aria-label="Verdicts and correct answers per run"></svg>
+  <div class="seg" style="margin-top:10px"><button id="runs-table-btn" aria-pressed="false">Show table</button></div>
+  <div id="runs-table" hidden></div>
+  <figcaption>Measured. Runs <code>000_tool_check</code> 1 to 5 and <code>001_baseline</code>, all regraded with
+  the final grading rule. Runs 1 and 2 drew ten bad deploys by mistake: the check took the first ten scenario
+  ids in alphabetical order.</figcaption>
+</figure>
+
+<h2>Three ways a tool call fails</h2>
+
+<p>vLLM turns a model's reply into an OpenAI-style tool call with a parser written for the model family. For
+Mistral that means finding a <code>[TOOL_CALLS]</code> token followed by a JSON array. On the first run the
+parser never had anything to find.</p>
+
+<figure id="failures">
+  <div class="kicker">Figure 03 · Failure shapes</div>
+  <h2>What the model sent back</h2>
+  <p class="sub">Real replies from runs 1 to 3, shortened. Each one is a different way to produce no usable call.</p>
+  <div class="cards">
+    <div class="card"><div class="kicker">Run 1 · tool choice auto</div>
+<pre>To investigate the issue, I will use the
+provided functions ...
+
+First, I will search for logs in the
+checkout service:
+
+```
+search_logs(service="checkout")
+```</pre>
+      <p>It describes the calls instead of making them. All ten tasks ended on the first reply. Fixed by sending
+      <code>tool_choice: required</code>, which makes vLLM constrain the reply to a tool call.</p></div>
+    <div class="card"><div class="kicker">Run 2 · tool call required</div>
+<pre>search_logs(service="cart", ...)
+query_metrics(service="cart", ...)
+list_deploys(...)
+get_diff(deploy_id=
+  "&lt;deploy_id_from_list_deploys&gt;")
+submit_verdict(...)</pre>
+      <p>Now it plans the whole investigation in one reply, with arguments it has not seen yet, and cites the
+      placeholders as evidence. Fixed by running only the first call of a reply and telling the model the rest
+      were skipped.</p></div>
+    <div class="card"><div class="kicker">Run 3 · one call per turn</div>
+<pre>[
+⏎
+⏎
+⏎
+   ... until max_tokens</pre>
+      <p>Under the JSON grammar, any amount of whitespace is valid JSON. Six of ten tasks opened an array and
+      then wrote whitespace until the 1,024-token cap. Fixed with <code>disable_any_whitespace</code>, so the
+      grammar only allows compact JSON.</p></div>
+  </div>
+  <figcaption>Measured. Run 3's failures each logged "Error in extracting tool call" from vLLM's Mistral parser.
+  After the third fix, no run logged a parser error again.</figcaption>
+</figure>
+
+<p>None of these would show up in a demo with two tools and a two-step task. Here every call carried a long
+system prompt and six tool schemas, a task read up to 30,000 tokens across its calls, and each weakness
+showed up within ten tasks. With the three settings in place every task reached a
+verdict, but only one in ten was right.</p>
+
+<h2>The grep that matched nothing</h2>
+
+<p>The next thing I looked at was what the agent searched for. In run 4 it opened nearly every task with
+nine to eleven log searches in a row. The tool calls did not record their arguments yet, so I added that and
+replayed the searches against the incident by hand.</p>
+
+<p>The model's favourite search was <code>pattern="error"</code> with <code>level=ERROR</code>. My log search
+matched the pattern against the message only, and error messages rarely contain the word error. They say
+"call to payments failed: HTTP 503" or "connection pool exhausted (50/50 in use)". Every search came back
+empty, so the model tried again. A grep over a log line would have matched the level, so that is what it does
+now. Searches also return the latest matches instead of the oldest, since the page is at the end of the window.
+Log searches per task fell from 9.2 to 4.5 in the next run, and to 2.6 in the baseline.</p>
+
+<p>The same run added an on-call procedure to the system prompt: search errors across all services, read the
+diffs of recent deploys on services that are failing, then follow errors to the deepest failing service and
+check its metrics, and name the service where the cause is rather than the one that paged. A real on-call
+engineer works from a runbook too. Together, the two changes took run 5 from one correct in ten to four.</p>
+
+<figure id="kinds">
+  <div class="kicker">Figure 04 · The baseline</div>
+  <h2>It reads the diff and still blames the callee</h2>
+  <p class="sub">The baseline on all 50 incidents, ten of each kind, one task at a time with no load. Bars are
+  correct answers per kind; the list is how the misses went wrong.</p>
+  <div class="seg" id="kinds-seg"></div>
+  <svg id="kinds-svg" viewBox="0 0 680 220" role="img" aria-label="Correct answers per fault kind"></svg>
+  <div id="kinds-misses" class="misses"></div>
+  <figcaption>Measured. Runs <code>001_baseline-20261220-201523-a5a1659</code> with the first six tools and
+  <code>001_baseline-20261220-213257-31dff2c</code> with all twelve.</figcaption>
+</figure>
+
+{{BASELINE_PROSE}}
+
+<figure id="cost">
+  <div class="kicker">Figure 05 · What a task costs</div>
+  <h2>A task is a chain, and the chain re-reads itself</h2>
+  <p class="sub">The shape of one investigation on the baseline, unloaded. This is the traffic Part 2 puts
+  under load.</p>
+  <div class="tiles inner" id="cost-tiles"></div>
+  <figcaption>Measured. Baseline with twelve tools. Prefix cache hit rate is vLLM's own counter at the end of the
+  run, with one task at a time.</figcaption>
+</figure>
+
+<p>Almost all of a task's prompt tokens are its own history read again: each step resends the system prompt,
+the tool schemas and every earlier tool result. vLLM's prefix cache catches most of that when one task runs at a
+time. Whether it still does when dozens of tasks compete for the same KV cache, and whether the gateway should
+hold a task's cache through its tool calls or give it up, is the question this whole setup exists to ask.</p>
+
+<h2>What's next</h2>
+
+<p>Part 2 puts this agent under load. Tasks arrive on their own schedule, tool calls take as long as real ones,
+and every model call goes through the InferenceLab gateway, which can now admit a whole task at its first turn
+instead of each call on its own. In the first lab that kept five scripted tasks a minute on time where per-call
+admission kept almost none. The question is whether it holds for an agent that decides its own steps, and what
+happens to the answers when the server is slow.</p>
+
+<footer>
+  <p>Code, scenarios and every run are in the <a href="https://github.com/lotaibe/agentlab">project repository</a>:
+  <a href="https://github.com/lotaibe/agentlab/blob/main/experiments/000_tool_check/README.md">the tool-calling
+  check</a>, <a href="https://github.com/lotaibe/agentlab/blob/main/experiments/001_baseline/README.md">the
+  baseline</a> and <a href="https://github.com/lotaibe/agentlab/blob/main/docs/decisions.md">decisions</a>. The
+  gateway is <a href="https://github.com/lotaibe/inferencelab">InferenceLab</a>.</p>
+</footer>
+</main>
+<div class="tip" id="tip"></div>
+<script id="lab-data">window.LAB = {};</script>
+<script>
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs = {}, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function text(parent, x, y, s, attrs = {}) {
+  const t = el("text", { x, y, ...attrs }, parent);
+  t.textContent = s;
+  return t;
+}
+const tip = document.getElementById("tip");
+function showTip(ev, html) {
+  tip.innerHTML = html;
+  tip.style.opacity = 1;
+  const r = tip.getBoundingClientRect();
+  let x = ev.clientX + 14, y = ev.clientY + 14;
+  if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - 14;
+  if (y + r.height > innerHeight - 8) y = ev.clientY - r.height - 14;
+  tip.style.left = x + "px";
+  tip.style.top = y + "px";
+}
+function hideTip() { tip.style.opacity = 0; }
+const pct = (a, b) => Math.round(100 * a / b) + "%";
+
+(function shop() {
+  const svg = document.getElementById("shop-svg");
+  const at = {
+    storefront: [70, 90], checkout: [70, 210],
+    catalog: [250, 40], cart: [250, 130], auth: [250, 210], payments: [250, 270],
+    "search-index": [440, 40], inventory: [440, 130], pricing: [440, 200], "card-gateway": [440, 270],
+    "fx-rates": [610, 200],
+  };
+  const calls = {
+    storefront: ["catalog", "cart", "auth"], cart: ["inventory", "pricing"],
+    checkout: ["cart", "payments", "inventory", "auth"], catalog: ["search-index"],
+    pricing: ["fx-rates"], payments: ["card-gateway"],
+  };
+  const external = new Set(["search-index", "fx-rates", "card-gateway"]);
+  const lead = new Set(["checkout>payments"]);
+  el("defs", {}, svg).innerHTML =
+    '<marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" class="arrowhead"/></marker>' +
+    '<marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--critical)"/></marker>';
+  svg.classList.add("arch");
+  const W = 116, H = 34;
+  for (const [from, tos] of Object.entries(calls)) for (const to of tos) {
+    const [x1, y1] = at[from], [x2, y2] = at[to];
+    const hot = lead.has(from + ">" + to);
+    el("line", { x1: x1 + W / 2, y1, x2: x2 - W / 2 - 2, y2, class: "edge",
+      ...(hot ? { stroke: "var(--critical)", "stroke-width": 2, "marker-end": "url(#ahr)" } : { "marker-end": "url(#ah)" }) }, svg);
+  }
+  for (const [name, [x, y]] of Object.entries(at)) {
+    const fill = name === "payments" ? "var(--critical)" : name === "checkout" ? "var(--s4)" : external.has(name) ? "var(--wait)" : "var(--surface)";
+    const g = el("g", {}, svg);
+    el("rect", { x: x - W / 2, y: y - H / 2, width: W, height: H, rx: 6, fill, stroke: "var(--axis)" }, g);
+    text(g, x, y + 4, name, { "text-anchor": "middle", class: "name",
+      ...(name === "payments" ? { style: "fill:#fff" } : {}) });
+  }
+  text(svg, 250, 300, "connection pool exhausted (50/50 in use)", { "text-anchor": "middle", class: "mono" });
+  text(svg, 70, 245, "call to payments failed: HTTP 503", { "text-anchor": "middle", class: "mono" });
+})();
+
+(function runs() {
+  const svg = document.getElementById("runs-svg");
+  const rows = [
+    ...LAB.checks.map(c => ({ ...c, name: "Run " + c.run, sub: c.label })),
+    ...LAB.baselines.map(b => ({ ...b, name: "Baseline", sub: b.label })),
+  ];
+  const L = 40, T = 14, B = 250, w = 680 - L - 10, step = w / rows.length, bw = step * 0.3;
+  for (const v of [0, 25, 50, 75, 100]) {
+    const y = B - (B - T) * v / 100;
+    el("line", { x1: L, x2: 670, y1: y, y2: y, stroke: "var(--grid)" }, svg);
+    text(svg, L - 6, y + 4, v + "%", { "text-anchor": "end" });
+  }
+  rows.forEach((r, i) => {
+    const x = L + step * i + step / 2;
+    const bar = (share, dx, fill) => {
+      const h = (B - T) * share;
+      return el("rect", { x: x + dx, y: B - h, width: bw, height: Math.max(h, 1), rx: 2, fill }, svg);
+    };
+    const parts = [bar(r.verdicts / r.tasks, -bw - 1, "var(--blue-soft)"), bar(r.correct / r.tasks, 1, "var(--s1)")];
+    text(svg, x, B + 16, r.name, { "text-anchor": "middle", class: "ink" });
+    text(svg, x, B + 30, r.sub, { "text-anchor": "middle" });
+    for (const p of parts) {
+      p.addEventListener("mousemove", ev => showTip(ev,
+        `<b>${r.name}: ${r.sub}</b><div class="r"><span>verdicts</span><span>${r.verdicts}/${r.tasks}</span></div>` +
+        `<div class="r"><span>correct</span><span>${r.correct}/${r.tasks}</span></div>` +
+        `<div class="r"><span>tool calls</span><span>${r.tool_calls}</span></div>` +
+        `<div class="r"><span>LLM calls per task</span><span>${r.llm_calls}</span></div>`));
+      p.addEventListener("mouseleave", hideTip);
+    }
+  });
+  const btn = document.getElementById("runs-table-btn"), box = document.getElementById("runs-table");
+  box.innerHTML = "<table><tr><th>Run</th><th>Tasks</th><th>Verdicts</th><th>Correct</th><th>Tool calls</th><th>Failed</th><th>LLM calls/task</th><th>Tokens/task</th><th>p50 s</th></tr>" +
+    rows.map(r => `<tr><td>${r.name}: ${r.sub}</td><td>${r.tasks}</td><td>${r.verdicts}</td><td>${r.correct}</td><td>${r.tool_calls}</td><td>${r.failed_calls}</td><td>${r.llm_calls}</td><td>${r.tokens.toLocaleString()}</td><td>${r.seconds_p50}</td></tr>`).join("") + "</table>";
+  btn.onclick = () => { box.hidden = !box.hidden; btn.setAttribute("aria-pressed", String(!box.hidden)); btn.textContent = box.hidden ? "Show table" : "Hide table"; };
+})();
+
+(function kinds() {
+  const svg = document.getElementById("kinds-svg"), seg = document.getElementById("kinds-seg"), list = document.getElementById("kinds-misses");
+  const order = ["bad_deploy", "config_change", "slow_dependency", "pool_leak", "expired_certificate"];
+  const buttons = LAB.baselines.map((b, i) => {
+    const btn = el("button", {}, null);
+    btn.textContent = b.label;
+    btn.onclick = () => draw(i);
+    seg.appendChild(btn);
+    return btn;
+  });
+  function draw(i) {
+    const b = LAB.baselines[i];
+    buttons.forEach((btn, j) => btn.setAttribute("aria-pressed", String(i === j)));
+    svg.innerHTML = "";
+    const L = 140, R = 600, rowH = 38;
+    order.forEach((k, j) => {
+      const d = b.by_kind[k], y = 14 + j * rowH;
+      text(svg, L - 10, y + 15, k.replace("_", " "), { "text-anchor": "end", class: "ink" });
+      el("rect", { x: L, y, width: R - L, height: 22, rx: 3, fill: "var(--grid)" }, svg);
+      el("rect", { x: L, y, width: (R - L) * d.correct / d.tasks, height: 22, rx: 3, fill: "var(--s1)" }, svg);
+      text(svg, R + 10, y + 15, `${d.correct}/${d.tasks}`, { class: "ink" });
+    });
+    list.innerHTML = `<p class="note"><b>${b.correct}/${b.tasks}</b> correct. Misses: ` +
+      b.shapes.map(([s, n]) => `${s.replaceAll("_", " ")} (${n})`).join(", ") + ".</p>";
+  }
+  draw(LAB.baselines.length - 1);
+})();
+
+(function cost() {
+  const b = LAB.baselines[LAB.baselines.length - 1];
+  const tiles = [
+    [b.llm_calls, "LLM calls per task, one per step"],
+    [b.tokens.toLocaleString(), "tokens per task, prompt and output, summed over its calls"],
+    [Math.round(100 * b.prefix_hit) + "%", "of prompt tokens served from vLLM's prefix cache"],
+    [b.seconds_p50 + " s", "median task time, with no tool latency and nothing else running"],
+  ];
+  document.getElementById("cost-tiles").innerHTML = tiles.map(([v, s]) => `<div class="tile"><b>${v}</b><span>${s}</span></div>`).join("");
+})();
+</script>
+</body>
+</html>

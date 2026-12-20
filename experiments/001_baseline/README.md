@@ -31,3 +31,37 @@ unrelated deploy.
 60% leaves room to see load push success down and task scheduling bring it back, which is
 what the study needs. Load experiments use this run as the baseline, and repeat it with three
 seeds where a headline number depends on it.
+
+Regraded with the external-provider rule (a slow external may be named by its owned caller), run 1
+is 33/50.
+
+## Run 2, 2026-12-20 (job 6b284996, commit 31dff2c)
+
+Twelve tools instead of six (alerts, service catalogue, pods, feature flags, pull requests and
+on-call added), and log lines carrying pod, host and trace id. Graded with the external-provider
+rule.
+
+| Correct | 95% interval | Verdicts | Tool calls | Failed calls | LLM calls per task | Tokens per task | Prefix hit |
+|---|---|---|---|---|---|---|---|
+| 23/50 | 33% to 60% | 44 | 408 | 23 | 9.2 | 75,586 | 90% |
+
+Task time: p50 30 s, p90 88 s, max 107 s. The largest task used 277,319 tokens.
+
+| Kind | Run 1 | Run 2 |
+|---|---|---|
+| bad_deploy | 8/10 | 9/10 |
+| config_change | 3/10 | 3/10 |
+| slow_dependency | 6/10 | 5/10 |
+| pool_leak | 6/10 | 3/10 |
+| expired_certificate | 10/10 | 3/10 |
+
+The new tools were barely used: 13 calls in 50 tasks, against 212 log searches. The cost came from
+the log lines. Tokens per task went up 3.3 times, and six tasks hit the 20-call limit repeating log
+searches, which run 1 never did. Expired certificates fell from 10/10 to 3/10: the agent found the
+TLS errors and named the service logging them, a caller, instead of the one whose certificate had
+expired. Pool leaks went to slow_dependency or config_change. Both changes went in together, so
+this run cannot fully separate them, but the call counts point at the log lines.
+
+Run 2 is the baseline for the load experiments: it is the more realistic workload, and 46% leaves
+room for load to push it down.
+

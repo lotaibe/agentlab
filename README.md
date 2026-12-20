@@ -72,6 +72,7 @@ uv run --group jobs python scripts/hfjobs.py submit experiments/001_baseline/spe
 
 Mistral-7B investigates through vLLM's tool calls once three things are set: a required tool
 call on every turn, one call per turn, and compact JSON under the structured output grammar
-([000](experiments/000_tool_check/README.md)). With a short on-call procedure it solved 30 of 50
-scenarios unloaded ([001](experiments/001_baseline/README.md)). Next is the same baseline with
-the twelve-tool set, then the load driver through the InferenceLab gateway.
+([000](experiments/000_tool_check/README.md)). With a short on-call procedure it solved 33 of 50
+scenarios unloaded with six tools, and 23 of 50 with twelve tools and realistic log lines, which
+tripled the tokens per task ([001](experiments/001_baseline/README.md)). Next is the load driver
+through the InferenceLab gateway.
