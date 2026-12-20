@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from agentlab.domain.incident import FaultKind, Scenario
+from agentlab.domain.topology import SHOP, Topology
 
 
 class InvalidVerdict(ValueError):
@@ -36,10 +37,19 @@ def parse_verdict(data: Mapping[str, Any]) -> Verdict:
     return Verdict(kind, service, tuple(dict.fromkeys(evidence)))
 
 
-def grade(scenario: Scenario, verdict: Verdict | None) -> Grade:
+def accountable(scenario: Scenario, topology: Topology = SHOP) -> set[str]:
+    """Services a verdict may name. A slow external provider can be named by the owned service that
+    calls it, since that is where an on-call engineer would act."""
+    fault = scenario.fault
+    if fault.kind is FaultKind.SLOW_DEPENDENCY and topology[fault.service].external:
+        return {fault.service, *topology.callers(fault.service)}
+    return {fault.service}
+
+
+def grade(scenario: Scenario, verdict: Verdict | None, topology: Topology = SHOP) -> Grade:
     if verdict is None:
         return Grade(correct=False, evidence_support=None)
-    correct = verdict.kind == scenario.fault.kind and verdict.service == scenario.fault.service
+    correct = verdict.kind == scenario.fault.kind and verdict.service in accountable(scenario, topology)
     if not verdict.evidence:
         return Grade(correct, evidence_support=None)
     supported = sum(1 for e in verdict.evidence if e in scenario.evidence)

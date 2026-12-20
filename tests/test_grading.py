@@ -1,7 +1,9 @@
 import pytest
 
+from agentlab.domain.generation import generate
 from agentlab.domain.grading import Grade, InvalidVerdict, Verdict, grade, parse_verdict
 from agentlab.domain.incident import FaultKind
+from agentlab.domain.topology import SHOP
 from tests.fixtures import scenario
 
 
@@ -35,3 +37,22 @@ def test_right_kind_on_the_wrong_service_is_wrong():
 
 def test_no_verdict_is_wrong_with_no_support():
     assert grade(scenario(), None) == Grade(correct=False, evidence_support=None)
+
+
+def slow_dependency(external: bool):
+    scenarios = (generate(seed, FaultKind.SLOW_DEPENDENCY) for seed in range(200))
+    return next(s for s in scenarios if SHOP[s.fault.service].external is external)
+
+
+def test_a_slow_external_may_be_named_by_its_owned_caller():
+    slow = slow_dependency(external=True)
+    caller = SHOP.callers(slow.fault.service)[0]
+    assert grade(slow, Verdict(FaultKind.SLOW_DEPENDENCY, caller, ())).correct
+    assert grade(slow, Verdict(FaultKind.SLOW_DEPENDENCY, slow.fault.service, ())).correct
+    assert not grade(slow, Verdict(FaultKind.CONFIG_CHANGE, caller, ())).correct
+
+
+def test_an_owned_fault_must_be_named_exactly():
+    slow = slow_dependency(external=False)
+    caller = SHOP.callers(slow.fault.service)[0]
+    assert not grade(slow, Verdict(FaultKind.SLOW_DEPENDENCY, caller, ())).correct
