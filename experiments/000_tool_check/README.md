@@ -48,3 +48,28 @@ which cycles the kinds.
 Changes before run 3: the agent asks for `parallel_tool_calls: false` and runs only the first
 call of a reply, answering the others with an error that says to call them again next turn.
 
+## Run 3, 2026-12-20 (job 6b271ee6, commit a3a35ff)
+
+One tool call per turn, `tool_choice` required, ten scenarios covering all five kinds.
+
+| Correct | Verdicts | Evidence support | Tool calls | LLM calls per task | Tokens per task | p50 seconds |
+|---|---|---|---|---|---|---|
+| 1/10 | 4 | 0.38 | 44 | 5.4 | 10,230 | 80 |
+
+The model now reads one result before the next call, and the four verdicts cite real ids. The
+correct one (config_change-7001) went logs, metrics, deploys, diff, then a verdict on the
+right change. Two others found a deploy and blamed it without reading the diff closely enough.
+
+Six tasks ended without a verdict, and the cause is the engine, not the agent. vLLM's mistral
+parser logged "Error in extracting tool call" on each: under the structured-output grammar the
+model emitted `[` and then whitespace until the 1,024-token cap, and the parser handed back
+the fragment as text. Five of the six had first repeated the same search_logs call three times
+or more.
+
+The engine logged a prefix cache hit rate of 88% with one task at a time, almost all of it
+each task re-reading its own history.
+
+Run 4 tries two fixes in one job: Mistral with compact JSON (`disable_any_whitespace`, so the
+grammar leaves no room for runaway whitespace), and Qwen2.5-7B-Instruct with the hermes parser
+and the same setting, as a model trained harder on tool use.
+
