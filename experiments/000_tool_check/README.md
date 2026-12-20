@@ -73,3 +73,31 @@ Run 4 tries two fixes in one job: Mistral with compact JSON (`disable_any_whites
 grammar leaves no room for runaway whitespace), and Qwen2.5-7B-Instruct with the hermes parser
 and the same setting, as a model trained harder on tool use.
 
+## Run 4, 2026-12-20 (job 6b2730c8, commit 60dde46)
+
+One call per turn, `tool_choice` required, compact JSON (`disable_any_whitespace` on xgrammar).
+
+| Variant | Correct | Verdicts | Evidence support | Tool calls | Failed calls | LLM calls per task | Tokens per task | p50 seconds | Prefix hit |
+|---|---|---|---|---|---|---|---|---|---|
+| Mistral-7B v0.3 | 1/10 | 10 | 0.40 | 127 | 4 | 13.7 | 30,406 | 71 | 91% |
+| Qwen2.5-7B | 0/10 | 8 | 0.25 | 92 | 26 | 10.2 | 24,387 | 30 | 92% |
+
+Compact JSON fixed the engine side: no parser errors on either model, and every Mistral task
+reached a verdict. What is left is the model's judgement.
+
+Mistral opens almost every task with ten or more log searches in a row before it looks at
+deploys. Four of its verdicts cite exactly the right change (evidence support 1.0), but three
+of those name the paging service, or the wrong kind, instead of the service the change was on.
+So it finds the culprit in 4/10 and reports it correctly in 1/10.
+
+Qwen moves to deploys and diffs sooner and is twice as fast, but it guesses the kind badly and
+cites series and runbooks as evidence. Both expired-certificate tasks hit the 20-call limit
+calling get_diff on ids that do not exist: there is no deploy behind a certificate expiry, and
+it never let go of that idea.
+
+Expired certificate and pool leak were never solved by either model. Those leave no deploy,
+so the agent has to read the log lines themselves.
+
+The tool calls did not keep their arguments, so why Mistral repeats log searches cannot be
+told from this run. They are kept from now on.
+
