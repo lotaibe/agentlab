@@ -1,12 +1,6 @@
 # AgentLab
 
-My earlier research project, [InferenceLab](https://github.com/lotaibe/inferencelab), scheduled
-each LLM request on its own.
-
-In practice, an agent task is a chain of LLM calls with tool calls in between. Each call resends a
-context that grows with every step, and the end user only cares when the whole task finishes. This
-project extends the earlier research to find out whether a server handles agent traffic better when
-it schedules per task rather than per request, measured in correct tasks finished per minute.
+My earlier research [InferenceLab](https://github.com/lotaibe/inferencelab), scheduled each LLM request on its own. But in practice, an agent task is a chain of LLM calls with tool calls in between. Each call resends a context that grows with every step, and the end user only cares when the whole task finishes. This project extends the earlier research to find out whether a server handles agent traffic better when it schedules per task rather than per request, measured in correct tasks finished per minute.
 
 ## Hypotheses
 
